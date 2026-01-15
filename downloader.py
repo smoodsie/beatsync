@@ -9,7 +9,9 @@ import os
 import subprocess
 import json
 import re
+from pathlib import Path
 from typing import Dict, Optional, Tuple, List
+from platform_utils import PlatformUtils
 
 
 class AudioDownloader:
@@ -30,6 +32,16 @@ class AudioDownloader:
         self.source = source.lower()
         if self.source not in ['soundcloud', 'youtube', 'auto']:
             raise ValueError("Source must be 'soundcloud', 'youtube', or 'auto'")
+
+        self.ytdlp_cmd = PlatformUtils.find_ytdlp_command()
+        if not self.ytdlp_cmd:
+            raise RuntimeError(
+                "yt-dlp not found. Please install it:\n"
+                "  pip install yt-dlp\n"
+                "Or ensure it's in your system PATH."
+            )
+
+        print(f"Using yt-dlp command: {' '.join(self.ytdlp_cmd)}")
         self._ensure_output_dir()
 
     def _ensure_output_dir(self):
@@ -48,10 +60,7 @@ class AudioDownloader:
         Returns:
             Sanitized filename
         """
-        invalid_chars = '<>:"/\\|?*'
-        for char in invalid_chars:
-            filename = filename.replace(char, '_')
-        return filename.strip()
+        return PlatformUtils.sanitize_filename(filename)
 
     def normalize_text(self, text: str) -> str:
         """
@@ -241,8 +250,7 @@ class AudioDownloader:
         Returns:
             Dictionary with track info (title, duration, url) or None if failed
         """
-        command = [
-            'yt-dlp',
+        command = self.ytdlp_cmd + [
             '--dump-json',
             '--no-playlist',
             '--quiet',
@@ -251,12 +259,9 @@ class AudioDownloader:
         ]
 
         try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
+            kwargs = PlatformUtils.get_subprocess_kwargs()
+            kwargs['timeout'] = 30
+            result = subprocess.run(command, **kwargs)
 
             if result.returncode == 0 and result.stdout:
                 info = json.loads(result.stdout)
@@ -282,8 +287,7 @@ class AudioDownloader:
         Returns:
             List of dictionaries with track info
         """
-        command = [
-            'yt-dlp',
+        command = self.ytdlp_cmd + [
             '--dump-json',
             '--no-playlist',
             '--quiet',
@@ -292,12 +296,9 @@ class AudioDownloader:
         ]
 
         try:
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=60
-            )
+            kwargs = PlatformUtils.get_subprocess_kwargs()
+            kwargs['timeout'] = 60
+            result = subprocess.run(command, **kwargs)
 
             if result.returncode == 0 and result.stdout:
                 tracks = []
@@ -535,8 +536,7 @@ class AudioDownloader:
             actual_filename.replace('.mp3', '')
         )
 
-        command = [
-            'yt-dlp',
+        command = self.ytdlp_cmd + [
             '--extract-audio',
             '--audio-format', 'mp3',
             '--audio-quality', '0',
@@ -549,12 +549,9 @@ class AudioDownloader:
 
         try:
             print(f"  Downloading: {actual_filename}")
-            result = subprocess.run(
-                command,
-                capture_output=True,
-                text=True,
-                timeout=300
-            )
+            kwargs = PlatformUtils.get_subprocess_kwargs()
+            kwargs['timeout'] = 300
+            result = subprocess.run(command, **kwargs)
 
             if result.returncode == 0:
                 if os.path.exists(output_path):
@@ -570,10 +567,6 @@ class AudioDownloader:
 
         except subprocess.TimeoutExpired:
             print(f"  ✗ Download timeout")
-            return False, None, False
-        except FileNotFoundError:
-            print("  ✗ Error: yt-dlp not found. Please install it:")
-            print("     pip install yt-dlp")
             return False, None, False
         except Exception as e:
             print(f"  ✗ Download error: {e}")

@@ -20,10 +20,12 @@ Usage:
 import sys
 import os
 import argparse
+from pathlib import Path
 from typing import List, Dict, Optional
 from scraper import BeatportScraper
 from downloader import AudioDownloader
 from metadata_writer import MetadataWriter
+from platform_utils import PlatformUtils
 
 
 class BeatportPlaylistDownloader:
@@ -277,11 +279,10 @@ class BeatportPlaylistDownloader:
                         # Resolve album art path relative to JSON file directory (only for non-URLs)
                         if metadata.get('album_art') and self.json_file_dir:
                             album_art_path = metadata['album_art']
-                            # Only resolve path if it's not a URL and not absolute
-                            if not album_art_path.startswith(('http://', 'https://')) and not os.path.isabs(album_art_path):
-                                resolved_path = os.path.join(self.json_file_dir, album_art_path)
+                            resolved_path = PlatformUtils.resolve_album_art_path(album_art_path, self.json_file_dir)
+                            if resolved_path != album_art_path:
                                 print(f"  Resolved album art path: {album_art_path} -> {resolved_path}")
-                                metadata['album_art'] = resolved_path
+                            metadata['album_art'] = resolved_path
 
                         mp3_path = os.path.join(self.downloader.output_dir, actual_filename)
 
@@ -338,6 +339,11 @@ class BeatportPlaylistDownloader:
 
 def main():
     """Main entry point."""
+    # Print platform information for diagnostics
+    if '--platform-info' in sys.argv:
+        PlatformUtils.print_platform_info()
+        sys.exit(0)
+
     parser = argparse.ArgumentParser(
         description='Download music from Beatport playlists',
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -368,8 +374,9 @@ Download Sources:
   - youtube: Searches YouTube only
 
 Output Directory:
-  - When using --json-file: Creates folder named after JSON file in ~/Music/
-    Example: basshouse_t100.json -> ~/Music/basshouse_t100/
+  - When using --json-file: Creates folder named after JSON file in default directory
+    Windows: %USERPROFILE%\\Downloads\\{json_filename}\\
+    macOS/Linux: ~/Music/{json_filename}/ or ~/Downloads/{json_filename}/
   - Override with --output-dir to specify custom location
   - For URLs/HTML files: Uses --output-dir value (default: downloads/)
 
@@ -432,7 +439,7 @@ JSON Format:
     elif args.json_file:
         # Using JSON file - use temporary dir, will be updated in run()
         output_dir = 'downloads'  # temporary
-        base_music_dir = os.path.expanduser('~/Music')
+        base_music_dir = str(PlatformUtils.get_default_music_dir())
     else:
         # URL or HTML - use default downloads folder
         output_dir = 'downloads'

@@ -35,6 +35,10 @@ A modern web application that downloads music from Beatport playlists by scrapin
 - Python 3.7 or higher
 - ffmpeg (required by yt-dlp for audio conversion)
 
+**Windows Users**:
+- Quick start: [WINDOWS_QUICKSTART.md](WINDOWS_QUICKSTART.md)
+- Full guide: [WINDOWS_GUIDE.md](WINDOWS_GUIDE.md)
+
 ## Installation
 
 ### 1. Install System Dependencies
